@@ -1,4 +1,4 @@
-import type { Candle } from "./yahoo";
+import type { Candle } from "./candles";
 
 export type SessionMode = "utc" | "tokyo";
 

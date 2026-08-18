@@ -1,13 +1,7 @@
+import type { Candle } from "./candles";
 import type { Interval } from "./instruments";
 
-export interface Candle {
-  time: number; // unix seconds UTC
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-}
+export type { Candle } from "./candles";
 
 interface YahooChartResult {
   chart: {

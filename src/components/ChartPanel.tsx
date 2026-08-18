@@ -9,8 +9,9 @@ import {
   type Time,
   type ISeriesMarkersPluginApi,
   type SeriesMarker,
+  type IPriceLine,
 } from "lightweight-charts";
-import type { Candle } from "../lib/yahoo";
+import type { Candle } from "../lib/candles";
 import type { AsianRange } from "../lib/asianRange";
 import type { TradePlan } from "../lib/tradePlan";
 
@@ -19,6 +20,18 @@ interface ChartPanelProps {
   asia: AsianRange | null;
   plan: TradePlan | null;
   priceDecimals: number;
+  /** Live mid/last from MT5 tick; optional last-price line. */
+  livePrice?: number | null;
+}
+
+function toCandleData(c: Candle): CandlestickData<Time> {
+  return {
+    time: c.time as Time,
+    open: c.open,
+    high: c.high,
+    low: c.low,
+    close: c.close,
+  };
 }
 
 export function ChartPanel({
@@ -26,12 +39,16 @@ export function ChartPanel({
   asia,
   plan,
   priceDecimals,
+  livePrice = null,
 }: ChartPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
-  const priceLinesRef = useRef<ReturnType<ISeriesApi<"Candlestick">["createPriceLine"]>[]>([]);
+  const priceLinesRef = useRef<IPriceLine[]>([]);
+  const liveLineRef = useRef<IPriceLine | null>(null);
+  const fittedKeyRef = useRef<string | null>(null);
+  const lastFullLenRef = useRef(0);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -48,8 +65,14 @@ export function ChartPanel({
         horzLines: { color: "rgba(255,255,255,0.04)" },
       },
       crosshair: {
-        vertLine: { color: "rgba(196,163,90,0.4)", labelBackgroundColor: "#C4A35A" },
-        horzLine: { color: "rgba(196,163,90,0.4)", labelBackgroundColor: "#C4A35A" },
+        vertLine: {
+          color: "rgba(196,163,90,0.4)",
+          labelBackgroundColor: "#C4A35A",
+        },
+        horzLine: {
+          color: "rgba(196,163,90,0.4)",
+          labelBackgroundColor: "#C4A35A",
+        },
       },
       rightPriceScale: {
         borderColor: "rgba(255,255,255,0.08)",
@@ -80,6 +103,8 @@ export function ChartPanel({
     markersRef.current = createSeriesMarkers(series, []);
     chartRef.current = chart;
     seriesRef.current = series;
+    fittedKeyRef.current = null;
+    lastFullLenRef.current = 0;
 
     const onResize = () => {
       if (containerRef.current) {
@@ -97,24 +122,36 @@ export function ChartPanel({
       chartRef.current = null;
       seriesRef.current = null;
       markersRef.current = null;
+      liveLineRef.current = null;
+      priceLinesRef.current = [];
     };
   }, [priceDecimals]);
 
+  // Full / incremental candle updates — fitContent only on first load or instrument reset
   useEffect(() => {
     const series = seriesRef.current;
     const chart = chartRef.current;
-    if (!series || !chart) return;
+    if (!series || !chart || candles.length === 0) return;
 
-    const data: CandlestickData<Time>[] = candles.map((c) => ({
-      time: c.time as Time,
-      open: c.open,
-      high: c.high,
-      low: c.low,
-      close: c.close,
-    }));
-    series.setData(data);
+    const firstTime = candles[0].time;
+    const fitKey = `${firstTime}:${priceDecimals}`;
+    const shouldFit = fittedKeyRef.current !== fitKey;
+    const len = candles.length;
+    const prevLen = lastFullLenRef.current;
 
-    // Clear old price lines
+    if (shouldFit || len < prevLen - 2 || Math.abs(len - prevLen) > 5) {
+      series.setData(candles.map(toCandleData));
+      chart.timeScale().fitContent();
+      fittedKeyRef.current = fitKey;
+    } else {
+      // Update last 1–2 bars only to avoid resetting zoom
+      const start = Math.max(0, len - 2);
+      for (let i = start; i < len; i++) {
+        series.update(toCandleData(candles[i]));
+      }
+    }
+    lastFullLenRef.current = len;
+
     for (const line of priceLinesRef.current) {
       try {
         series.removePriceLine(line);
@@ -171,11 +208,33 @@ export function ChartPanel({
       }
     }
     markersRef.current?.setMarkers(markers);
+  }, [candles, asia, plan, priceDecimals]);
 
-    if (data.length > 0) {
-      chart.timeScale().fitContent();
+  // Live last-price line from tick mid
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+
+    if (liveLineRef.current) {
+      try {
+        series.removePriceLine(liveLineRef.current);
+      } catch {
+        /* ignore */
+      }
+      liveLineRef.current = null;
     }
-  }, [candles, asia, plan]);
+
+    if (livePrice == null || !Number.isFinite(livePrice)) return;
+
+    liveLineRef.current = series.createPriceLine({
+      price: livePrice,
+      color: "rgba(232,234,239,0.55)",
+      lineWidth: 1,
+      lineStyle: 2,
+      axisLabelVisible: true,
+      title: "Last",
+    });
+  }, [livePrice]);
 
   return (
     <div className="relative h-full min-h-[320px] w-full overflow-hidden rounded-lg border border-border bg-ink">

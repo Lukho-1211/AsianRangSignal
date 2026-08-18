@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "feed": "py -3 feed/mt5_server.py",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

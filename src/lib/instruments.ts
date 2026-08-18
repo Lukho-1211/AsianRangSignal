@@ -22,7 +22,7 @@ export const INSTRUMENTS: Record<InstrumentId, Instrument> = {
     dollarsPerPointPerLot: 100,
     minStopBuffer: 0.5,
     priceDecimals: 2,
-    description: "XAUUSD CFD via GC=F (100 oz / lot)",
+    description: "XM GOLD / XAUUSD CFD (Yahoo fallback: GC=F)",
   },
   us30: {
     id: "us30",
@@ -31,7 +31,7 @@ export const INSTRUMENTS: Record<InstrumentId, Instrument> = {
     dollarsPerPointPerLot: 1,
     minStopBuffer: 5,
     priceDecimals: 1,
-    description: "Dow CFD via YM=F ($1 / point / lot)",
+    description: "XM US30 CFD (Yahoo fallback: YM=F)",
   },
   us100: {
     id: "us100",
@@ -40,7 +40,7 @@ export const INSTRUMENTS: Record<InstrumentId, Instrument> = {
     dollarsPerPointPerLot: 1,
     minStopBuffer: 5,
     priceDecimals: 1,
-    description: "Nasdaq CFD via NQ=F ($1 / point / lot)",
+    description: "XM US100 / NAS100 CFD (Yahoo fallback: NQ=F)",
   },
 };
 
